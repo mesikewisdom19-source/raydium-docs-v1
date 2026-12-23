@@ -13,8 +13,17 @@ from pathlib import Path
 
 
 DEFAULT_ASSETS = ("bitcoin", "ethereum", "solana", "raydium")
-MARKET_CHANGE_THRESHOLD = float(os.getenv("MARKET_CHANGE_THRESHOLD", "5"))
-LOOKBACK_HOURS = float(os.getenv("OPPORTUNITY_LOOKBACK_HOURS", "24"))
+
+
+def float_setting(name, default):
+    raw_value = os.getenv(name)
+    if raw_value is None or not raw_value.strip():
+        return float(default)
+    return float(raw_value)
+
+
+MARKET_CHANGE_THRESHOLD = float_setting("MARKET_CHANGE_THRESHOLD", "5")
+LOOKBACK_HOURS = float_setting("OPPORTUNITY_LOOKBACK_HOURS", "24")
 
 
 def http_json(url):
