@@ -1,4 +1,6 @@
 .DS_Store
 translate.log
 scripts/.translate-failures/
+__pycache__/
+*.sqlite3
 
