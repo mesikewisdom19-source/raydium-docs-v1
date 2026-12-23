@@ -13,6 +13,18 @@ from pathlib import Path
 
 
 DEFAULT_ASSETS = ("bitcoin", "ethereum", "solana", "raydium")
+DEFAULT_REAL_ESTATE_FEED = (
+    "https://news.google.com/rss/search?"
+    + urllib.parse.urlencode(
+        {
+            "q": '("international property for sale" OR "overseas property listings" OR '
+            '"global real estate investment") when:1d',
+            "hl": "en-US",
+            "gl": "US",
+            "ceid": "US:en",
+        }
+    )
+)
 
 
 def float_setting(name, default):
@@ -73,6 +85,12 @@ def mark_seen(connection, source, item_id):
         (source, item_id, datetime.now(timezone.utc).isoformat()),
     )
     connection.commit()
+
+
+def real_estate_feed_urls():
+    raw_feeds = os.getenv("REAL_ESTATE_RSS_FEEDS", "")
+    feeds = tuple(feed.strip() for feed in raw_feeds.split(",") if feed.strip())
+    return feeds or (DEFAULT_REAL_ESTATE_FEED,)
 
 
 def market_alerts():
@@ -140,11 +158,8 @@ def parse_feed(feed_url):
 
 
 def real_estate_alerts():
-    raw_feeds = os.getenv("REAL_ESTATE_RSS_FEEDS", "")
     alerts = []
-    for feed_url in (value.strip() for value in raw_feeds.split(",")):
-        if not feed_url:
-            continue
+    for feed_url in real_estate_feed_urls():
         try:
             for item in parse_feed(feed_url):
                 item["detail"]["feed"] = feed_url
@@ -175,6 +190,32 @@ def post_webhook(url, alert):
     )
     with urllib.request.urlopen(request, timeout=20) as response:
         return 200 <= response.status < 300
+
+
+def append_step_summary(result):
+    summary_path = os.getenv("GITHUB_STEP_SUMMARY")
+    if not summary_path:
+        return
+
+    lines = [
+        "## Opportunity monitor",
+        "",
+        f"Checked: {result['checked_at']}",
+        "",
+        "Real-estate results are public news discovery items, not verified property listings or investment recommendations.",
+        "",
+    ]
+    if not result["alerts"]:
+        lines.append("No new alerts.")
+    else:
+        for alert in result["alerts"]:
+            title = alert["title"].replace("\\", "\\\\")
+            for character in "`*_{}[]()#+-.!|>":
+                title = title.replace(character, f"\\{character}")
+            lines.extend((f"- **{alert['category']}** — {title}",))
+
+    with Path(summary_path).open("a", encoding="utf-8") as summary:
+        summary.write("\n".join(lines) + "\n")
 
 
 def main():
@@ -211,7 +252,9 @@ def main():
     finally:
         connection.close()
 
-    print(json.dumps({"checked_at": datetime.now(timezone.utc).isoformat(), "alerts": new_alerts}, indent=2))
+    result = {"checked_at": datetime.now(timezone.utc).isoformat(), "alerts": new_alerts}
+    print(json.dumps(result, indent=2))
+    append_step_summary(result)
     return 0
 
 
